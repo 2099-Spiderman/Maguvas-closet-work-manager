@@ -1,5 +1,5 @@
 import React from 'react';
-import { WorkOrder, UserRole, OrderStatus, Priority } from '../types';
+import { WorkOrder, OrderStatus, Priority, UserProfile } from '../types';
 import {
   STATUS_CONFIG,
   PRIORITY_CONFIG,
@@ -22,7 +22,7 @@ import confetti from 'canvas-confetti';
 
 interface OrderCardProps {
   order: WorkOrder;
-  currentUser: UserRole;
+  currentUser: UserProfile | null;
   onViewDetails: (order: WorkOrder) => void;
   onEditOrder?: (order: WorkOrder) => void;
   onDeleteOrder?: (id: string) => void;
@@ -45,7 +45,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   isDraggable = true,
   onDragStart,
 }) => {
-  const isMaguvas = currentUser === 'Maguvas';
+  const isOwner = currentUser?.role === 'owner';
   const priorityCfg = PRIORITY_CONFIG[order.priority] || PRIORITY_CONFIG.medium;
   const urgency = getDeadlineUrgency(order.readyByDate);
 
@@ -76,7 +76,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
       onClick={() => onViewDetails(order)}
       className={`bg-white rounded-lg p-3 shadow-xs border border-slate-200 ${priorityCfg.leftBorder} cursor-move hover:shadow-md transition-all group relative select-none flex flex-col space-y-2`}
     >
-      {/* Top Row: Priority & Order # */}
+      {/* Top Row: Priority, Order #, and Price */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-1.5">
           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border ${priorityCfg.badge}`}>
@@ -93,7 +93,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
               {formatCurrency(order.price)}
             </span>
           )}
-          {isMaguvas && onEditOrder && (
+          {isOwner && onEditOrder && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -117,9 +117,17 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           <span className="font-semibold text-slate-600 mr-1">Client:</span>
           <span className="font-bold text-slate-800 truncate">{order.customerName}</span>
         </p>
-        <p className="text-[9px] text-slate-400 uppercase tracking-wide mt-0.5">
-          {order.category}
-        </p>
+        
+        {/* Assigned Tailor Specialist Tag */}
+        <div className="flex items-center space-x-1.5 mt-1">
+          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center">
+            <Scissors className="w-2.5 h-2.5 mr-1 text-indigo-600" />
+            To: {order.assignedTo || 'Swetha'}
+          </span>
+          <span className="text-[9px] text-slate-400 uppercase tracking-wide">
+            {order.category}
+          </span>
+        </div>
       </div>
 
       {/* Image Thumbnail Preview if present */}
@@ -168,7 +176,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
             </span>
           )}
 
-          {isMaguvas && (order.status === 'shipped' || order.status === 'dispatched' || order.status === 'ready') ? (
+          {isOwner && (order.status === 'shipped' || order.status === 'dispatched' || order.status === 'ready') ? (
             <button
               id={`btn-mark-received-${order.id}`}
               onClick={handleReceiveCelebration}
@@ -178,7 +186,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
               <CheckCircle2 className="w-3 h-3" />
               <span>Receive</span>
             </button>
-          ) : !isMaguvas ? (
+          ) : !isOwner ? (
             <select
               value={order.status}
               onClick={(e) => e.stopPropagation()}

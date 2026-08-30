@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { WorkOrder, UserRole, OrderStatus, Priority } from '../types';
+import { WorkOrder, OrderStatus, Priority, UserProfile } from '../types';
 import { OrderCard } from './OrderCard';
 import {
   ClipboardList,
@@ -14,11 +14,17 @@ import {
   Clock,
   Inbox,
   PlusCircle,
+  Users,
+  ShieldCheck,
+  User,
 } from 'lucide-react';
 
 interface KanbanBoardProps {
   orders: WorkOrder[];
-  currentUser: UserRole;
+  currentUser: UserProfile | null;
+  tailors: UserProfile[];
+  tailorFilter: string;
+  onTailorFilterChange: (tailor: string) => void;
   onViewDetails: (order: WorkOrder) => void;
   onEditOrder?: (order: WorkOrder) => void;
   onDeleteOrder?: (id: string) => void;
@@ -65,6 +71,9 @@ const COLUMNS: { status: OrderStatus; label: string; countBadge: string; colBg: 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   orders,
   currentUser,
+  tailors,
+  tailorFilter,
+  onTailorFilterChange,
   onViewDetails,
   onEditOrder,
   onDeleteOrder,
@@ -79,7 +88,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [draggedOrderId, setDraggedOrderId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<OrderStatus | null>(null);
 
-  const isMaguvas = currentUser === 'Maguvas';
+  const isOwner = currentUser?.role === 'owner';
+  const onlyTailors = tailors.filter((t) => t.role === 'tailor');
 
   // Filter orders
   const filteredOrders = orders.filter((order) => {
@@ -88,12 +98,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       order.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       order.orderNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       order.category?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      order.assignedTo?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       order.customizations?.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesPriority =
       selectedPriority === 'all' || order.priority === selectedPriority;
 
-    return matchesSearch && matchesPriority;
+    const matchesTailor =
+      !isOwner || tailorFilter === 'all' || order.assignedTo === tailorFilter || order.assignedToName === tailorFilter;
+
+    return matchesSearch && matchesPriority && matchesTailor;
   });
 
   // Drag & Drop Event Handlers
@@ -126,15 +140,40 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   };
 
   // Metrics
-  const urgentCount = orders.filter((o) => o.priority === 'urgent').length;
-  const readyCount = orders.filter((o) => o.status === 'ready').length;
-  const inProgressCount = orders.filter((o) => o.status === 'in_progress').length;
-  const dispatchedCount = orders.filter((o) => o.status === 'dispatched' || o.status === 'shipped').length;
+  const urgentCount = filteredOrders.filter((o) => o.priority === 'urgent').length;
+  const inProgressCount = filteredOrders.filter((o) => o.status === 'in_progress').length;
+  const readyCount = filteredOrders.filter((o) => o.status === 'ready').length;
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto">
       
-      {/* High Density Command Bar & Filters */}
+      {/* Worker Private Mode Notice */}
+      {!isOwner && (
+        <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-3 flex items-center justify-between shadow-2xs">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs">
+              <Scissors className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-xs font-bold text-blue-950">
+                {currentUser?.name}'s Private Workstation
+              </h3>
+              <p className="text-[10px] text-blue-700">
+                You are viewing ONLY the dress orders assigned specifically to you by Mother (Maguvas).
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center space-x-1.5">
+            {(currentUser?.specialities || []).slice(0, 2).map((s, idx) => (
+              <span key={idx} className="hidden sm:inline text-[9px] bg-white text-blue-700 font-semibold px-2 py-0.5 rounded border border-blue-200">
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Command & Filter Bar */}
       <div className="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         
         {/* Search Input */}
@@ -143,15 +182,43 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           <input
             id="search-orders-input"
             type="text"
-            placeholder="Search by client name, dress type, order #..."
+            placeholder="Search by client name, dress type, order #, tailor..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:ring-1 focus:ring-blue-500 outline-none text-slate-800"
           />
         </div>
 
-        {/* Priority Filter & Quick Metrics */}
+        {/* Tailor Filter (Mother Only) & Priority Filter */}
         <div className="flex items-center flex-wrap gap-2">
+          
+          {/* Mother: Filter by specific Tailor */}
+          {isOwner && onlyTailors.length > 0 && (
+            <div className="flex items-center space-x-1.5">
+              <span className="text-xs font-semibold text-slate-500 flex items-center">
+                <Users className="w-3.5 h-3.5 mr-1 text-slate-400" />
+                Tailor:
+              </span>
+              <select
+                id="filter-tailor-select"
+                value={tailorFilter}
+                onChange={(e) => onTailorFilterChange(e.target.value)}
+                className="text-xs font-semibold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 text-slate-800 focus:ring-1 focus:ring-blue-500 outline-none"
+              >
+                <option value="all">All Tailors ({orders.length})</option>
+                {onlyTailors.map((t) => {
+                  const tailorCount = orders.filter((o) => o.assignedTo === t.name || o.assignedToName === t.name).length;
+                  return (
+                    <option key={t.id} value={t.name}>
+                      {t.name} ({tailorCount})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
+
+          {/* Priority Filter */}
           <div className="flex items-center space-x-1 text-xs font-semibold text-slate-500 mr-1">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <span>Priority:</span>
@@ -182,100 +249,81 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
               {readyCount} Ready
             </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
-              {dispatchedCount} Dispatched/Shipped
-            </span>
           </div>
         </div>
       </div>
 
-      {/* Kanban Pipeline Columns */}
-      {orders.length === 0 ? (
-        <div className="bg-white rounded-xl border-2 border-dashed border-slate-200 p-10 text-center max-w-lg mx-auto my-8 space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
-            <Inbox className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="font-bold text-base text-slate-800">
-              No Active Work Orders
-            </h3>
-            <p className="text-slate-500 text-xs mt-1 max-w-sm mx-auto">
-              {isMaguvas
-                ? 'Your production board is clear! Click "+ New Work Order" to assign your first dress to Swetha.'
-                : 'No work orders currently assigned. New work orders posted by Maguvas will arrive here in real-time.'}
-            </p>
-          </div>
+      {/* Kanban Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-start">
+        {COLUMNS.map((col) => {
+          const colOrders = filteredOrders.filter((o) => o.status === col.status);
+          const isOver = dragOverColumn === col.status;
 
-          {isMaguvas && (
-            <button
-              id="empty-state-create-work"
-              onClick={onOpenNewOrder}
-              className="inline-flex items-center space-x-1.5 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-xs transition-all"
+          return (
+            <div
+              key={col.status}
+              onDragOver={(e) => handleDragOver(e, col.status)}
+              onDragLeave={handleDragLeave}
+              onDrop={(e) => handleDrop(e, col.status)}
+              className={`rounded-xl border flex flex-col min-h-[550px] transition-colors duration-150 ${col.colBg} ${
+                isOver ? 'ring-2 ring-blue-500 bg-blue-50/70 border-blue-400' : ''
+              }`}
             >
-              <PlusCircle className="w-4 h-4 text-blue-100" />
-              <span>+ Create First Order</span>
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-start">
-          {COLUMNS.map((col) => {
-            const colOrders = filteredOrders.filter((o) => o.status === col.status);
-            const isTarget = dragOverColumn === col.status;
-
-            return (
-              <div
-                key={col.status}
-                onDragOver={(e) => handleDragOver(e, col.status)}
-                onDragLeave={handleDragLeave}
-                onDrop={(e) => handleDrop(e, col.status)}
-                className="flex flex-col"
-              >
-                {/* High Density Column Header */}
-                <div className="flex items-center justify-between mb-2 px-1">
-                  <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              {/* Column Header */}
+              <div className="p-2.5 border-b border-slate-200/80 flex items-center justify-between bg-white/70 rounded-t-xl">
+                <div className="flex items-center space-x-1.5">
+                  <span className="font-bold text-xs text-slate-800 tracking-tight">
                     {col.label}
-                  </h4>
-                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${col.countBadge}`}>
-                    {colOrders.length}
                   </span>
                 </div>
-
-                {/* Cards Container */}
-                <div
-                  className={`flex-1 rounded-xl border p-2 space-y-2.5 transition-all min-h-[480px] max-h-[calc(100vh-220px)] overflow-y-auto ${col.colBg} ${
-                    isTarget
-                      ? 'border-blue-500 ring-2 ring-blue-300 ring-offset-1 bg-blue-50/60'
-                      : ''
-                  }`}
-                >
-                  {colOrders.length === 0 ? (
-                    <div className="h-28 border-2 border-dashed border-slate-200/80 rounded-lg flex items-center justify-center text-center p-3 text-slate-400">
-                      <p className="text-[10px] font-medium">Drag items here</p>
-                    </div>
-                  ) : (
-                    colOrders.map((order) => (
-                      <OrderCard
-                        key={order.id}
-                        order={order}
-                        currentUser={currentUser}
-                        onViewDetails={onViewDetails}
-                        onEditOrder={onEditOrder}
-                        onDeleteOrder={onDeleteOrder}
-                        onStatusChange={onStatusChange}
-                        onPriorityChange={onPriorityChange}
-                        onMarkReceived={onMarkReceived}
-                        onImageClick={onImageClick}
-                        onDragStart={handleDragStart}
-                      />
-                    ))
-                  )}
-                </div>
+                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${col.countBadge}`}>
+                  {colOrders.length}
+                </span>
               </div>
-            );
-          })}
-        </div>
-      )}
+
+              {/* Column Cards Stream */}
+              <div className="p-2 space-y-2.5 flex-1 overflow-y-auto max-h-[calc(100vh-250px)]">
+                {colOrders.length === 0 ? (
+                  <div className="h-32 border-2 border-dashed border-slate-200 rounded-lg flex flex-col items-center justify-center text-slate-400 text-center p-3">
+                    <span className="text-[11px] font-medium text-slate-400">Empty Stage</span>
+                    <span className="text-[9px] text-slate-400 mt-0.5">Drag orders here</span>
+                  </div>
+                ) : (
+                  colOrders.map((order) => (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      currentUser={currentUser}
+                      onViewDetails={onViewDetails}
+                      onEditOrder={onEditOrder}
+                      onDeleteOrder={onDeleteOrder}
+                      onStatusChange={onStatusChange}
+                      onPriorityChange={onPriorityChange}
+                      onMarkReceived={onMarkReceived}
+                      onImageClick={onImageClick}
+                      isDraggable={true}
+                      onDragStart={handleDragStart}
+                    />
+                  ))
+                )}
+              </div>
+
+              {/* Column Footer: Maguvas Quick Add on Assigned column */}
+              {col.status === 'assigned' && isOwner && (
+                <div className="p-2 border-t border-slate-200/80 bg-white/50 rounded-b-xl">
+                  <button
+                    onClick={onOpenNewOrder}
+                    className="w-full py-1.5 px-2 text-xs font-semibold text-blue-600 hover:text-white hover:bg-blue-600 rounded-lg border border-blue-200 hover:border-blue-600 transition-all flex items-center justify-center space-x-1 shadow-2xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Assign New Dress</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

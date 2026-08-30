@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { WorkOrder, Priority, OrderStatus } from '../types';
+import { WorkOrder, Priority, OrderStatus, UserProfile } from '../types';
 import { CATEGORIES, PRIORITY_CONFIG } from '../utils/formatters';
 import {
   X,
@@ -18,6 +18,10 @@ import {
   Trash2,
   Sparkles,
   Camera,
+  Scissors,
+  CheckCircle2,
+  Briefcase,
+  Star,
 } from 'lucide-react';
 
 interface OrderFormModalProps {
@@ -25,6 +29,8 @@ interface OrderFormModalProps {
   onClose: () => void;
   onSubmit: (orderData: Partial<WorkOrder>) => Promise<void>;
   initialData?: WorkOrder | null;
+  tailors: UserProfile[];
+  defaultAssignedTo?: string;
 }
 
 export const OrderFormModal: React.FC<OrderFormModalProps> = ({
@@ -32,11 +38,16 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
   onClose,
   onSubmit,
   initialData,
+  tailors,
+  defaultAssignedTo,
 }) => {
+  const onlyTailors = tailors.filter((t) => t.role === 'tailor');
+
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
+  const [assignedTo, setAssignedTo] = useState('');
   const [description, setDescription] = useState('');
   const [customizations, setCustomizations] = useState('');
   const [price, setPrice] = useState<number | ''>('');
@@ -68,6 +79,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
       setCustomerPhone(initialData.customerPhone || '');
       setTitle(initialData.title || '');
       setCategory(initialData.category || CATEGORIES[0]);
+      setAssignedTo(initialData.assignedTo || onlyTailors[0]?.name || 'Swetha');
       setDescription(initialData.description || '');
       setCustomizations(initialData.customizations || '');
       setPrice(initialData.price ?? '');
@@ -96,16 +108,17 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
       setCustomerPhone('');
       setTitle('');
       setCategory(CATEGORIES[0]);
+      setAssignedTo(defaultAssignedTo || onlyTailors[0]?.name || 'Swetha');
       setDescription('');
       setCustomizations('');
       setPrice('');
       setAdvancePaid('');
-      
+
       // Default ready-by date to 4 days from now
       const defaultDate = new Date();
       defaultDate.setDate(defaultDate.getDate() + 4);
       setReadyByDate(defaultDate.toISOString().split('T')[0]);
-      
+
       setPriority('medium');
       setImages([]);
       setStatus('assigned');
@@ -122,7 +135,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
       setCustomNotes('');
     }
     setError(null);
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, defaultAssignedTo]);
 
   if (!isOpen) return null;
 
@@ -139,66 +152,65 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
     if (!files || files.length === 0) return;
 
     Array.from(files).forEach((file: File) => {
-      if (file.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          if (event.target?.result) {
-            setImages((prev) => [...prev, event.target!.result as string]);
-          }
-        };
-        reader.readAsDataURL(file);
-      }
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          setImages((prev) => [...prev, event.target!.result as string]);
+        }
+      };
+      reader.readAsDataURL(file);
     });
   };
 
-  const removeImage = (index: number) => {
-    setImages((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // Quick customization tag inserter
-  const addCustomizationTag = (tag: string) => {
-    setCustomizations((prev) => (prev ? `${prev}, ${tag}` : tag));
+  const handleRemoveImage = (index: number) => {
+    setImages((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim()) {
-      setError('Please specify who the dress is for (Customer Name).');
+      setError('Please specify who this dress is for (Customer Name).');
       return;
     }
     if (!title.trim()) {
-      setError('Please provide a dress title/item name.');
+      setError('Please provide a dress title/description.');
       return;
     }
     if (!readyByDate) {
-      setError('Please choose a ready-by target date.');
+      setError('Please specify a ready-by delivery date.');
+      return;
+    }
+    if (!assignedTo) {
+      setError('Please choose a tailor specialist to give this work to.');
       return;
     }
 
     setIsSubmitting(true);
     setError(null);
 
-    const measurementsData = showMeasurements
-      ? {
-          chest,
-          waist,
-          hip,
-          shoulder,
-          length,
-          sleeves,
-          armhole,
-          frontNeck,
-          backNeck,
-          customNotes,
-        }
-      : undefined;
-
     try {
+      const measurementsData = showMeasurements
+        ? {
+            chest: chest.trim(),
+            waist: waist.trim(),
+            hip: hip.trim(),
+            shoulder: shoulder.trim(),
+            length: length.trim(),
+            sleeves: sleeves.trim(),
+            armhole: armhole.trim(),
+            frontNeck: frontNeck.trim(),
+            backNeck: backNeck.trim(),
+            customNotes: customNotes.trim(),
+          }
+        : undefined;
+
       await onSubmit({
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         title: title.trim(),
         category,
+        assignedTo,
         description: description.trim(),
         customizations: customizations.trim(),
         measurements: measurementsData,
@@ -225,10 +237,10 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
         <div className="flex items-center justify-between px-5 py-3.5 bg-slate-900 text-white shrink-0 border-b border-slate-800">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center">
-              {initialData ? 'Edit Work Order' : 'Assign New Work to Swetha'}
+              {initialData ? 'Edit Work Order' : `Assign Work Order to Specialist`}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Specify client specs, deadline, customizations & attach reference photos.
+              Specify client specs, select assigned tailor, deadline, & attach photos.
             </p>
           </div>
           <button
@@ -247,6 +259,73 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
               <span>{error}</span>
             </div>
           )}
+
+          {/* Section 0: TAILOR SPECIALIST SELECTOR (Mother decides who to give work to) */}
+          <div className="bg-blue-50/70 p-3.5 rounded-lg border border-blue-200 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-slate-800 flex items-center">
+                <Scissors className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                Select Specialist to Assign Work To <span className="text-rose-600 ml-1">*</span>
+              </h3>
+              <span className="text-[10px] text-blue-700 font-medium">
+                Mother's Work Assigner
+              </span>
+            </div>
+
+            {onlyTailors.length === 0 ? (
+              <p className="text-xs text-slate-500">No tailors registered yet. Work will default to Swetha.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                {onlyTailors.map((tailor) => {
+                  const isSelected = assignedTo === tailor.name || assignedTo === tailor.id;
+                  return (
+                    <div
+                      key={tailor.id}
+                      onClick={() => setAssignedTo(tailor.name)}
+                      className={`p-2.5 rounded-lg border cursor-pointer transition-all flex flex-col justify-between ${
+                        isSelected
+                          ? 'border-blue-600 bg-white ring-2 ring-blue-600/30 shadow-xs'
+                          : 'border-blue-100 bg-white/80 hover:bg-white hover:border-blue-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs text-white ${tailor.avatarBg || 'bg-indigo-600'}`}>
+                            {tailor.name[0]}
+                          </div>
+                          <div>
+                            <span className="font-bold text-xs text-slate-900 block leading-tight">{tailor.name}</span>
+                            <span className="text-[9px] text-slate-500 font-medium">
+                              {tailor.experienceYears || 1} yrs exp
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center space-x-1">
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700">
+                            {tailor.activeOrdersCount || 0} active
+                          </span>
+                          {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                        </div>
+                      </div>
+
+                      {/* Specialities mini-tags */}
+                      <div className="flex flex-wrap gap-1 mt-2">
+                        {(tailor.specialities || []).slice(0, 3).map((spec, idx) => (
+                          <span
+                            key={idx}
+                            className="text-[9px] font-medium bg-slate-50 text-slate-600 px-1.5 py-0.2 rounded border border-slate-200"
+                          >
+                            {spec}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Section 1: Customer & Dress Identification */}
           <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-3">
@@ -352,13 +431,12 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                         key={p}
                         type="button"
                         onClick={() => setPriority(p)}
-                        className={`px-2 py-1 rounded text-xs font-semibold flex items-center justify-center border transition-all ${
+                        className={`text-xs py-1 px-2 rounded-lg font-bold transition-all border ${
                           isSelected
-                            ? `${cfg.badge} ring-1 ring-blue-600 font-bold shadow-2xs`
+                            ? `${cfg.badge} ring-1 ring-offset-1`
                             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                         }`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full mr-1 ${cfg.dot}`} />
                         {cfg.label}
                       </button>
                     );
@@ -366,10 +444,10 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                 </div>
               </div>
 
-              {/* Ready By Target Date */}
+              {/* Ready-By Date */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  When to be ready by? <span className="text-rose-600">*</span>
+                  Ready-By Deadline <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="input-ready-by-date"
@@ -377,181 +455,141 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                   required
                   value={readyByDate}
                   onChange={(e) => setReadyByDate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
+                  className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
                 />
-                {/* Quick date presets */}
-                <div className="flex items-center space-x-1 mt-1">
+                {/* Quick Date Presets */}
+                <div className="flex items-center space-x-1.5 mt-1">
                   <button
                     type="button"
-                    onClick={() => setQuickDate(0)}
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700"
+                    onClick={() => setQuickDate(2)}
+                    className="text-[10px] bg-slate-200 hover:bg-slate-300 px-1.5 py-0.5 rounded text-slate-700 font-medium"
                   >
-                    Today
+                    2 Days
                   </button>
                   <button
                     type="button"
-                    onClick={() => setQuickDate(1)}
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700"
+                    onClick={() => setQuickDate(4)}
+                    className="text-[10px] bg-slate-200 hover:bg-slate-300 px-1.5 py-0.5 rounded text-slate-700 font-medium"
                   >
-                    Tomorrow
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickDate(3)}
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700"
-                  >
-                    3 Days
+                    4 Days
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuickDate(7)}
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700"
+                    className="text-[10px] bg-slate-200 hover:bg-slate-300 px-1.5 py-0.5 rounded text-slate-700 font-medium"
                   >
                     1 Week
                   </button>
                 </div>
               </div>
 
-              {/* Stitching Price & Advance */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Stitching Price (₹)
-                </label>
-                <div className="relative">
-                  <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                  <input
-                    id="input-price"
-                    type="number"
-                    min="0"
-                    placeholder="e.g. 1500"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full pl-7 pr-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white font-medium text-slate-800 outline-none"
-                  />
+              {/* Pricing & Advance */}
+              <div className="space-y-1.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-0.5">
+                    Total Amount (₹)
+                  </label>
+                  <div className="relative">
+                    <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                    <input
+                      id="input-price"
+                      type="number"
+                      placeholder="e.g. 2500"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                      className="w-full pl-7 pr-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
+                    />
+                  </div>
                 </div>
-                <div className="mt-1 flex items-center justify-between">
-                  <span className="text-[10px] text-slate-500">Advance Paid:</span>
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Advance"
-                    value={advancePaid}
-                    onChange={(e) => setAdvancePaid(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-20 px-2 py-0.5 text-xs border border-slate-200 rounded bg-white text-slate-800 outline-none"
-                  />
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-0.5">
+                    Advance Paid (₹)
+                  </label>
+                  <div className="relative">
+                    <IndianRupee className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                    <input
+                      id="input-advance"
+                      type="number"
+                      placeholder="e.g. 1000"
+                      value={advancePaid}
+                      onChange={(e) => setAdvancePaid(e.target.value === '' ? '' : Number(e.target.value))}
+                      className="w-full pl-7 pr-2.5 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Section 3: Work Description & Customizations */}
+          {/* Section 3: Design Specs & Instructions */}
           <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-3">
             <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center">
-              <FileText className="w-3.5 h-3.5 mr-1 text-blue-600" />
-              3. Description & Customization Instructions
+              <Sliders className="w-3.5 h-3.5 mr-1 text-blue-600" />
+              3. Neck Pattern, Sleeve & Customization Specs
             </h3>
 
-            {/* Description */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Work Description & Notes for Swetha
-              </label>
-              <textarea
-                id="input-description"
-                rows={2}
-                placeholder="Explain the pattern, fabric type, special stitching instructions, zips, or care details..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
-              />
-            </div>
-
-            {/* Customizations */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Customizations & Styling Requirements
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Key Customizations & Style Details
                 </label>
-                <span className="text-[10px] text-slate-400">Click quick tags below to add</span>
+                <textarea
+                  id="input-customizations"
+                  rows={2}
+                  placeholder="e.g., Sweetheart front neck, Deep U-back with potli buttons, Elbow-length sleeves with heavy maggam zari border, side zip opening..."
+                  value={customizations}
+                  onChange={(e) => setCustomizations(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
+                />
               </div>
-              <textarea
-                id="input-customizations"
-                rows={2}
-                placeholder="e.g. Boat neck front, Deep pot neck back with Dori & Heavy Latkans, Princess cut, Cotton lining..."
-                value={customizations}
-                onChange={(e) => setCustomizations(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
-              />
 
-              {/* Quick tags */}
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {[
-                  'Princess Cut',
-                  'Boat Neck',
-                  'Deep Pot Neck Back',
-                  'Elbow Sleeves',
-                  'Puff Sleeves',
-                  'Heavy Latkans & Dori',
-                  'Cotton Lining Included',
-                  'Padded Cups',
-                  'Gold Piping',
-                  'Back Open Hook',
-                  'Side Concealed Zip',
-                  '2-inch Extra Margin',
-                ].map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => addCustomizationTag(tag)}
-                    className="text-[10px] px-2 py-0.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors"
-                  >
-                    + {tag}
-                  </button>
-                ))}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Work Notes & Material Instructions
+                </label>
+                <textarea
+                  id="input-description"
+                  rows={2}
+                  placeholder="e.g., Fabric provided in green pouch. Extra can-can net required for skirt lining. Margin of 2 inches inside..."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 outline-none"
+                />
               </div>
             </div>
           </div>
 
-          {/* Section 4: Photo Attachments */}
-          <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-2.5">
+          {/* Section 4: Reference Photo Attachments */}
+          <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center">
-                <ImageIcon className="w-3.5 h-3.5 mr-1 text-blue-600" />
-                4. Dress Photos & Reference Pictures
+                <Camera className="w-3.5 h-3.5 mr-1 text-blue-600" />
+                4. Reference Photos & Neck Sketches ({images.length})
               </h3>
-              <span className="text-[10px] text-slate-500">
-                {images.length} photo{images.length === 1 ? '' : 's'} added
-              </span>
+              <label className="cursor-pointer bg-white hover:bg-slate-100 text-blue-600 text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 transition-colors flex items-center space-x-1 shadow-2xs">
+                <Upload className="w-3 h-3" />
+                <span>+ Upload Photos</span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+              </label>
             </div>
 
-            {/* Upload Box */}
-            <div className="border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-lg p-3 text-center bg-white transition-colors cursor-pointer relative">
-              <input
-                id="file-upload-dress-photo"
-                type="file"
-                multiple
-                accept="image/*"
-                onChange={handleImageUpload}
-                className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-              />
-              <div className="flex flex-col items-center justify-center space-y-1">
-                <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Upload className="w-4 h-4" />
-                </div>
-                <p className="text-xs font-semibold text-slate-800">
-                  Click or Drag & Drop dress reference pictures
-                </p>
-                <p className="text-[10px] text-slate-400">
-                  Upload blouse design, neck pattern, embroidery reference, or fabric photos
-                </p>
+            {images.length === 0 ? (
+              <div className="border border-dashed border-slate-300 rounded-lg p-4 text-center bg-white">
+                <ImageIcon className="w-6 h-6 text-slate-400 mx-auto mb-1" />
+                <p className="text-xs text-slate-500 font-medium">No design reference images attached yet</p>
+                <p className="text-[10px] text-slate-400">Upload neck sketches, embroidery samples, or saree photos for precision stitching.</p>
               </div>
-            </div>
-
-            {/* Previews */}
-            {images.length > 0 && (
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                 {images.map((img, idx) => (
-                  <div key={idx} className="relative group rounded-md overflow-hidden border border-slate-200 aspect-square bg-slate-100">
+                  <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200 bg-white aspect-square shadow-2xs">
                     <img
                       src={img}
                       alt={`Reference ${idx + 1}`}
@@ -560,8 +598,8 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                     />
                     <button
                       type="button"
-                      onClick={() => removeImage(idx)}
-                      className="absolute top-1 right-1 bg-rose-600 text-white p-1 rounded opacity-80 group-hover:opacity-100 shadow-xs transition-opacity"
+                      onClick={() => handleRemoveImage(idx)}
+                      className="absolute top-1 right-1 bg-rose-600/90 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -571,24 +609,24 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
             )}
           </div>
 
-          {/* Section 5: Optional Measurements Collapse */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
-            <button
-              type="button"
-              onClick={() => setShowMeasurements(!showMeasurements)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-left transition-colors"
-            >
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 flex items-center">
+          {/* Section 5: Body Measurements Slip (Expandable) */}
+          <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center">
                 <Ruler className="w-3.5 h-3.5 mr-1 text-blue-600" />
-                5. Measurements Slip (Optional / Expandable)
-              </span>
-              <span className="text-xs font-semibold text-blue-600">
-                {showMeasurements ? 'Hide Measurements' : '+ Add / View Measurements'}
-              </span>
-            </button>
+                5. Body Measurements Slip
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMeasurements(!showMeasurements)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+              >
+                {showMeasurements ? 'Hide Slip' : '+ Attach Measurements'}
+              </button>
+            </div>
 
             {showMeasurements && (
-              <div className="p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-slate-50/50 border-t border-slate-200">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200">
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Chest / Bust (in)</label>
                   <input
@@ -712,7 +750,7 @@ export const OrderFormModal: React.FC<OrderFormModalProps> = ({
                 ? 'Posting Work...'
                 : initialData
                 ? 'Save Changes'
-                : 'Post Work to Swetha'}
+                : `Post Work to ${assignedTo || 'Tailor'}`}
             </button>
           </div>
         </form>

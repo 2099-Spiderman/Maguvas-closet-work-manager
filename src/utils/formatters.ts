@@ -16,29 +16,32 @@ export const CATEGORIES = [
 
 export const STATUS_CONFIG: Record<
   OrderStatus,
-  { label: string; bg: string; text: string; border: string; icon: string; description: string }
+  { label: string; bg: string; text: string; border: string; badge: string; icon: string; description: string }
 > = {
   assigned: {
-    label: 'Assigned',
+    label: 'Pending',
     bg: 'bg-slate-100',
     text: 'text-slate-800',
     border: 'border-slate-300',
+    badge: 'bg-slate-100 text-slate-800 border-slate-300',
     icon: 'ClipboardList',
     description: 'New work posted by Maguvas, waiting to start',
   },
   in_progress: {
-    label: 'In Progress',
+    label: 'Tailoring',
     bg: 'bg-blue-50',
     text: 'text-blue-800',
     border: 'border-blue-200',
+    badge: 'bg-blue-50 text-blue-800 border-blue-200',
     icon: 'Scissors',
-    description: 'Swetha is actively cutting, stitching or tailoring',
+    description: 'Specialist is actively cutting, stitching or tailoring',
   },
   ready: {
     label: 'Ready',
     bg: 'bg-emerald-50',
     text: 'text-emerald-800',
     border: 'border-emerald-200',
+    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     icon: 'Sparkles',
     description: 'Stitching & quality check complete, ready for dispatch',
   },
@@ -47,6 +50,7 @@ export const STATUS_CONFIG: Record<
     bg: 'bg-indigo-50',
     text: 'text-indigo-800',
     border: 'border-indigo-200',
+    badge: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     icon: 'PackageCheck',
     description: 'Packed and dispatched for delivery',
   },
@@ -55,6 +59,7 @@ export const STATUS_CONFIG: Record<
     bg: 'bg-cyan-50',
     text: 'text-cyan-800',
     border: 'border-cyan-200',
+    badge: 'bg-cyan-50 text-cyan-800 border-cyan-200',
     icon: 'Truck',
     description: 'En route / Shipped, ready for Maguvas to receive',
   },
@@ -63,6 +68,7 @@ export const STATUS_CONFIG: Record<
     bg: 'bg-emerald-100',
     text: 'text-emerald-900',
     border: 'border-emerald-300',
+    badge: 'bg-emerald-100 text-emerald-900 border-emerald-300',
     icon: 'CheckCircle2',
     description: 'Received by Maguvas & saved in Order History',
   },
@@ -99,62 +105,62 @@ export const PRIORITY_CONFIG: Record<
   low: {
     label: 'Low',
     bg: 'bg-slate-50',
-    text: 'text-slate-700',
+    text: 'text-slate-600',
     badge: 'bg-slate-100 text-slate-700 border-slate-200',
     dot: 'bg-slate-400',
     leftBorder: 'border-l-4 border-slate-300',
   },
 };
 
-export function formatCurrency(amount?: number): string {
-  if (amount === undefined || amount === null || isNaN(amount)) return '₹0';
+export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(amount || 0);
 }
 
-export function formatFriendlyDate(dateStr: string): string {
-  if (!dateStr) return 'No deadline set';
-  const target = new Date(dateStr);
-  if (isNaN(target.getTime())) return dateStr;
+export function formatFriendlyDate(dateString?: string): string {
+  if (!dateString) return 'No deadline set';
+  try {
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return dateString;
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-  const targetDate = new Date(target);
-  targetDate.setHours(0, 0, 0, 0);
+    const target = new Date(date);
+    target.setHours(0, 0, 0, 0);
 
-  const diffTime = targetDate.getTime() - today.getTime();
-  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
-  if (diffDays < 0) {
-    return `Overdue by ${Math.abs(diffDays)} day${Math.abs(diffDays) === 1 ? '' : 's'}`;
-  } else if (diffDays === 0) {
-    return 'Ready by Today!';
-  } else if (diffDays === 1) {
-    return 'Ready by Tomorrow';
-  } else if (diffDays <= 7) {
-    return `In ${diffDays} days (${target.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })})`;
-  } else {
-    return target.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Tomorrow';
+    if (diffDays === -1) return 'Yesterday (Overdue)';
+    if (diffDays < -1) return `${Math.abs(diffDays)} days ago (Overdue)`;
+    if (diffDays > 1 && diffDays <= 6) return `In ${diffDays} days`;
+
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: date.getFullYear() !== today.getFullYear() ? 'numeric' : undefined,
+    });
+  } catch {
+    return dateString;
   }
 }
 
-export function getDeadlineUrgency(dateStr: string): 'overdue' | 'today' | 'soon' | 'normal' {
-  if (!dateStr) return 'normal';
-  const target = new Date(dateStr);
-  if (isNaN(target.getTime())) return 'normal';
-
+export function getDeadlineUrgency(
+  readyByDate?: string
+): 'overdue' | 'today' | 'soon' | 'normal' {
+  if (!readyByDate) return 'normal';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const targetDate = new Date(target);
-  targetDate.setHours(0, 0, 0, 0);
+  const target = new Date(readyByDate);
+  target.setHours(0, 0, 0, 0);
 
-  const diffTime = targetDate.getTime() - today.getTime();
-  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
   if (diffDays < 0) return 'overdue';
   if (diffDays === 0) return 'today';

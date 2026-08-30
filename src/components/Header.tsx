@@ -1,25 +1,29 @@
 import React from 'react';
-import { UserRole } from '../types';
-import { 
-  PlusCircle, 
-  History, 
-  LayoutGrid, 
-  MessageSquare, 
-  RefreshCw, 
-  ShieldCheck,
+import { UserProfile } from '../types';
+import {
+  PlusCircle,
+  History,
+  LayoutGrid,
+  MessageSquare,
+  RefreshCw,
   Scissors,
-  CheckCircle2,
-  Sparkles,
-  ArrowRightLeft
+  Users,
+  LogOut,
+  ArrowRightLeft,
+  Crown,
+  User,
 } from 'lucide-react';
 
 interface HeaderProps {
-  currentUser: UserRole;
-  onSwitchUser: () => void;
+  currentUser: UserProfile | null;
+  onOpenAuthModal: () => void;
+  onLogout: () => void;
   activeTab: 'board' | 'history' | 'chat';
   onTabChange: (tab: 'board' | 'history' | 'chat') => void;
   onOpenNewOrder: () => void;
+  onOpenTailorsDirectory: () => void;
   activeOrdersCount: number;
+  tailorsCount: number;
   unreadCount?: number;
   onRefresh: () => void;
   isRefreshing?: boolean;
@@ -27,45 +31,99 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   currentUser,
-  onSwitchUser,
+  onOpenAuthModal,
+  onLogout,
   activeTab,
   onTabChange,
   onOpenNewOrder,
+  onOpenTailorsDirectory,
   activeOrdersCount,
+  tailorsCount,
   unreadCount = 0,
   onRefresh,
   isRefreshing = false,
 }) => {
-  const isMaguvas = currentUser === 'Maguvas';
+  const isOwner = currentUser?.role === 'owner';
 
   return (
     <>
-      {/* Top Header Command Bar */}
+      {/* Top Command Bar */}
       <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
         <div className="flex items-center space-x-3 sm:space-x-4">
-          <div className="md:hidden flex items-center space-x-2">
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm text-white ${isMaguvas ? 'bg-amber-500' : 'bg-pink-500'}`}>
-              {isMaguvas ? 'M' : 'S'}
+          
+          {/* Logo / Studio Name */}
+          <div className="flex items-center space-x-2.5">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm text-white shadow-xs ${
+              isOwner ? 'bg-amber-600' : currentUser?.avatarBg || 'bg-blue-600'
+            }`}>
+              {isOwner ? <Crown className="w-4 h-4 text-amber-100" /> : <Scissors className="w-4 h-4 text-white" />}
             </div>
-            <span className="font-bold text-slate-800 text-sm">Maguvas Atelier</span>
+            <div>
+              <div className="flex items-center space-x-1.5">
+                <span className="font-bold text-slate-800 text-sm tracking-tight">Maguvas Atelier</span>
+                {isOwner ? (
+                  <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-300">
+                    Owner (Mother)
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                    Craft Specialist
+                  </span>
+                )}
+              </div>
+              <p className="text-[10px] text-slate-400 leading-none">
+                {isOwner ? 'Master Work Assigner' : `@${currentUser?.username || currentUser?.name.toLowerCase()} • Private Queue`}
+              </p>
+            </div>
           </div>
 
-          <div className="hidden md:flex items-center space-x-3">
-            <h2 className="text-base sm:text-lg font-bold text-slate-800 tracking-tight">
-              Command Center
-            </h2>
-            <div className="flex items-center bg-slate-100 rounded-full px-3 py-1 border border-slate-200/60">
-              <span className="text-[10px] font-bold text-slate-500 uppercase mr-1.5">Status:</span>
-              <span className="text-[10px] font-bold text-blue-600 uppercase flex items-center">
-                <span className="w-1.5 h-1.5 bg-blue-600 rounded-full mr-1 animate-pulse" />
-                Active Production
-              </span>
-            </div>
+          {/* Desktop Navigation Tabs */}
+          <div className="hidden md:flex items-center space-x-1 ml-4 pl-4 border-l border-slate-200">
+            <button
+              id="nav-tab-board"
+              onClick={() => onTabChange('board')}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === 'board'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>{isOwner ? 'All Work Orders' : 'My Assigned Work'} ({activeOrdersCount})</span>
+            </button>
+
+            <button
+              id="nav-tab-history"
+              onClick={() => onTabChange('history')}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === 'history'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>{isOwner ? 'Order Archive' : 'My Completed Work'}</span>
+            </button>
+
+            <button
+              id="nav-tab-chat"
+              onClick={() => onTabChange('chat')}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all relative ${
+                activeTab === 'chat'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>{isOwner ? 'Workshop Chat' : 'Chat with Mother'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Action Tools */}
-        <div className="flex items-center space-x-2 sm:space-x-3">
+        {/* Right Tools & Account Switcher */}
+        <div className="flex items-center space-x-2 sm:space-x-2.5">
+          
+          {/* Refresh Tool */}
           <button
             id="btn-refresh-state"
             onClick={onRefresh}
@@ -75,33 +133,74 @@ export const Header: React.FC<HeaderProps> = ({
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
           </button>
 
-          {/* New Work Order Action Button */}
-          {isMaguvas && (
+          {/* Mother: View Specialists Directory */}
+          {isOwner && (
             <button
-              id="btn-create-work-order"
-              onClick={onOpenNewOrder}
-              className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold shadow-xs flex items-center space-x-1.5 transition-all"
+              id="btn-tailors-directory"
+              onClick={onOpenTailorsDirectory}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200/80 flex items-center space-x-1.5 transition-all"
+              title="Inspect tailor specialists & workloads"
             >
-              <PlusCircle className="w-4 h-4 text-blue-100" />
-              <span>+ New Work Order</span>
+              <Users className="w-3.5 h-3.5 text-slate-600" />
+              <span className="hidden sm:inline">Specialists</span>
+              <span className="bg-slate-200 text-slate-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                {tailorsCount}
+              </span>
             </button>
           )}
 
-          {/* Quick Persona Switcher in Top Bar */}
-          <button
-            id="user-profile-badge"
-            onClick={onSwitchUser}
-            className="flex items-center space-x-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer transition-all"
-            title="Switch User Role"
-          >
-            <div className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs text-white ${isMaguvas ? 'bg-amber-500' : 'bg-pink-500'}`}>
-              {isMaguvas ? 'M' : 'S'}
+          {/* Mother: New Work Order Action Button */}
+          {isOwner && (
+            <button
+              id="btn-create-work-order"
+              onClick={onOpenNewOrder}
+              className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-3.5 sm:px-4 py-1.5 rounded-lg text-xs font-bold shadow-xs flex items-center space-x-1.5 transition-all"
+            >
+              <PlusCircle className="w-3.5 h-3.5 text-blue-100" />
+              <span>+ Assign Work</span>
+            </button>
+          )}
+
+          {/* User Profile Info */}
+          <div className="flex items-center space-x-2 pl-2 border-l border-slate-200">
+            <div className="flex items-center space-x-2">
+              <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs text-white ${
+                isOwner ? 'bg-amber-600' : currentUser?.avatarBg || 'bg-indigo-600'
+              }`}>
+                {currentUser?.name ? currentUser.name[0] : 'U'}
+              </div>
+              <div className="text-left hidden lg:block">
+                <span className="text-xs font-bold text-slate-800 block leading-tight">
+                  {currentUser?.name || 'User'}
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  @{currentUser?.username || currentUser?.name.toLowerCase()}
+                </span>
+              </div>
             </div>
-            <div className="text-left hidden sm:block">
-              <span className="text-xs font-bold text-slate-800 block leading-tight">{currentUser}</span>
-            </div>
-            <ArrowRightLeft className="w-3 h-3 text-slate-400" />
-          </button>
+
+            {/* Switch Account Modal Button */}
+            <button
+              id="btn-switch-account"
+              onClick={onOpenAuthModal}
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-all"
+              title="Switch Account / PIN"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
+            </button>
+
+            {/* Logout Button */}
+            <button
+              id="btn-logout"
+              onClick={onLogout}
+              className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-all"
+              title="Log out from this account"
+            >
+              <LogOut className="w-3.5 h-3.5 text-rose-600" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          </div>
+
         </div>
       </header>
 
@@ -124,7 +223,7 @@ export const Header: React.FC<HeaderProps> = ({
           }`}
         >
           <History className="w-3.5 h-3.5" />
-          <span>History</span>
+          <span>Archive</span>
         </button>
 
         <button

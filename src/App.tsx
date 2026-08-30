@@ -1,32 +1,46 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { WorkOrder, ChatMessage, UserRole, OrderStatus, Priority } from './types';
+import { WorkOrder, ChatMessage, UserProfile, OrderStatus, Priority } from './types';
 import { API } from './utils/api';
+import { LoginPage } from './components/LoginPage';
 import { Header } from './components/Header';
 import { KanbanBoard } from './components/KanbanBoard';
 import { OrderFormModal } from './components/OrderFormModal';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { OrderHistoryView } from './components/OrderHistoryView';
 import { WorkshopChat } from './components/WorkshopChat';
-import { UserSelectorModal } from './components/UserSelectorModal';
+import { AuthModal } from './components/AuthModal';
+import { TailorsDirectoryModal } from './components/TailorsDirectoryModal';
 import { ImageViewerModal } from './components/ImageViewerModal';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShieldCheck, Lock } from 'lucide-react';
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState<UserRole>(() => {
-    const saved = localStorage.getItem('maguvas_studio_user');
-    return (saved === 'Swetha' || saved === 'Maguvas') ? saved : 'Maguvas';
+  // Current Authenticated User (saved in localStorage session)
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
+    const saved = localStorage.getItem('maguvas_auth_user');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (_) {}
+    }
+    return null; // When null, displays dedicated LoginPage
   });
 
   const [activeTab, setActiveTab] = useState<'board' | 'history' | 'chat'>('board');
   const [orders, setOrders] = useState<WorkOrder[]>([]);
   const [history, setHistory] = useState<WorkOrder[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [tailors, setTailors] = useState<UserProfile[]>([]);
+  const [tailorFilter, setTailorFilter] = useState<string>('all');
+  const [selectedTailorChat, setSelectedTailorChat] = useState<string>('Swetha');
+  const [assignDefaultTailor, setAssignDefaultTailor] = useState<string>('Swetha');
+
+  const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Modals
-  const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isTailorsDirectoryOpen, setIsTailorsDirectoryOpen] = useState(false);
   const [isOrderFormOpen, setIsOrderFormOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<WorkOrder | null>(null);
   const [selectedDetailOrder, setSelectedDetailOrder] = useState<WorkOrder | null>(null);
@@ -41,25 +55,45 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const handleSelectUser = (user: UserRole) => {
+  // Auth Success Callback (From Login Page or Auth Modal)
+  const handleAuthSuccess = (user: UserProfile) => {
     setCurrentUser(user);
-    localStorage.setItem('maguvas_studio_user', user);
-    showToast(`Switched account to ${user}`, 'success');
+    localStorage.setItem('maguvas_auth_user', JSON.stringify(user));
+    if (user.role === 'tailor') {
+      setSelectedTailorChat(user.name);
+    }
+    showToast(
+      `Welcome ${user.name}! Logged in as ${user.role === 'owner' ? 'Atelier Owner (Mother)' : 'Craft Specialist'}`,
+      'success'
+    );
   };
 
-  // Fetch all state from server
+  // Logout Callback
+  const handleLogout = () => {
+    localStorage.removeItem('maguvas_auth_user');
+    setCurrentUser(null);
+    setOrders([]);
+    setHistory([]);
+    setMessages([]);
+    showToast('You have been logged out successfully.', 'success');
+  };
+
+  // Fetch all state from server based on current authenticated user
   const loadData = useCallback(async (isSilent = false) => {
+    if (!currentUser) return;
     if (!isSilent) setIsRefreshing(true);
     try {
-      const [fetchedOrders, fetchedHistory, fetchedMessages] = await Promise.all([
-        API.getOrders(),
-        API.getHistory(),
-        API.getMessages(),
+      const [fetchedOrders, fetchedHistory, fetchedMessages, fetchedTailors] = await Promise.all([
+        API.getOrders(currentUser.id, currentUser.role),
+        API.getHistory(currentUser.id, currentUser.role),
+        API.getMessages(currentUser.id, currentUser.role),
+        API.getTailors(),
       ]);
 
       setOrders(fetchedOrders);
       setHistory(fetchedHistory);
       setMessages(fetchedMessages);
+      setTailors(fetchedTailors);
 
       // Keep detail modal updated with latest order data if open
       setSelectedDetailOrder((prev) => {
@@ -78,22 +112,25 @@ export default function App() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [currentUser]);
 
-  // Initial load
+  // Initial load when user logs in or switches
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (currentUser) {
+      loadData();
+    }
+  }, [currentUser, loadData]);
 
-  // Periodic background polling sync every 3.5s for real-time collaboration
+  // Periodic background sync every 4s for multi-user collaboration
   useEffect(() => {
+    if (!currentUser) return;
     const interval = setInterval(() => {
       loadData(true);
-    }, 3500);
+    }, 4000);
     return () => clearInterval(interval);
-  }, [loadData]);
+  }, [currentUser, loadData]);
 
-  // Create or Update Work Order
+  // Mother creates or updates work order
   const handleSaveOrder = async (orderData: Partial<WorkOrder>) => {
     try {
       if (editingOrder) {
@@ -103,7 +140,7 @@ export default function App() {
       } else {
         const created = await API.createOrder(orderData);
         setOrders((prev) => [created, ...prev]);
-        showToast(`Work order for ${created.customerName} assigned to Swetha!`, 'success');
+        showToast(`Work order for ${created.customerName} assigned to ${created.assignedTo}!`, 'success');
       }
       setEditingOrder(null);
       setIsOrderFormOpen(false);
@@ -125,8 +162,8 @@ export default function App() {
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
       
       const statusLabels: Record<OrderStatus, string> = {
-        assigned: 'Assigned',
-        in_progress: 'In Progress',
+        assigned: 'Pending',
+        in_progress: 'Tailoring',
         ready: 'Ready',
         dispatched: 'Dispatched',
         shipped: 'Shipped',
@@ -166,9 +203,9 @@ export default function App() {
     setHistory((prev) => [receivedOrder, ...prev]);
 
     try {
-      const result = await API.markAsReceived(order.id, 'Received and approved by Maguvas');
+      const result = await API.markAsReceived(order.id, 'Received and inspected by Maguvas');
       if (result.success) {
-        showToast(`Dress for ${order.customerName} marked as Received & saved in History!`, 'success');
+        showToast(`Dress for ${order.customerName} marked as Received & saved in Archive!`, 'success');
       }
     } catch (err) {
       showToast('Failed to archive order on server', 'error');
@@ -183,7 +220,7 @@ export default function App() {
       if (res.success) {
         setHistory((prev) => prev.filter((o) => o.id !== id));
         setOrders((prev) => [res.restoredOrder, ...prev]);
-        showToast('Order restored back to active work board', 'success');
+        showToast('Order restored back to active board', 'success');
       }
     } catch (err) {
       showToast('Failed to restore order', 'error');
@@ -205,9 +242,14 @@ export default function App() {
   };
 
   // Add Comment on Order Card
-  const handleAddComment = async (orderId: string, sender: UserRole, text: string) => {
+  const handleAddComment = async (
+    orderId: string,
+    sender: string,
+    text: string,
+    senderRole?: string
+  ) => {
     try {
-      const newComment = await API.addComment(orderId, sender, text);
+      const newComment = await API.addComment(orderId, sender, text, senderRole);
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id === orderId) {
@@ -231,9 +273,21 @@ export default function App() {
   };
 
   // Send Workshop Chat Message
-  const handleSendMessage = async (text: string, orderRefId?: string, orderRefTitle?: string) => {
+  const handleSendMessage = async (
+    text: string,
+    recipientName?: string,
+    orderRefId?: string,
+    orderRefTitle?: string
+  ) => {
     try {
-      const newMsg = await API.sendMessage(currentUser, text, orderRefId, orderRefTitle);
+      const newMsg = await API.sendMessage(
+        currentUser?.name || 'Maguvas',
+        text,
+        recipientName || 'Swetha',
+        currentUser?.id,
+        orderRefId,
+        orderRefTitle
+      );
       setMessages((prev) => [...prev, newMsg]);
     } catch (err) {
       showToast('Failed to send chat message', 'error');
@@ -243,6 +297,18 @@ export default function App() {
   const handleOpenImage = (url: string, title: string) => {
     setImageModal({ isOpen: true, url, title });
   };
+
+  // Assign work directly from directory
+  const handleAssignWorkFromDirectory = (tailorName: string) => {
+    setAssignDefaultTailor(tailorName);
+    setEditingOrder(null);
+    setIsOrderFormOpen(true);
+  };
+
+  // If user is NOT authenticated, render the dedicated Login / Sign Up page
+  if (!currentUser) {
+    return <LoginPage onLoginSuccess={handleAuthSuccess} />;
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col font-sans selection:bg-blue-200">
@@ -267,17 +333,20 @@ export default function App() {
         </div>
       )}
 
-      {/* Main App Header */}
+      {/* Main App Header with User Info & Logout */}
       <Header
         currentUser={currentUser}
-        onSwitchUser={() => setIsUserModalOpen(true)}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onLogout={handleLogout}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenNewOrder={() => {
           setEditingOrder(null);
           setIsOrderFormOpen(true);
         }}
+        onOpenTailorsDirectory={() => setIsTailorsDirectoryOpen(true)}
         activeOrdersCount={orders.length}
+        tailorsCount={tailors.filter((t) => t.role === 'tailor').length}
         unreadCount={0}
         onRefresh={() => loadData(false)}
         isRefreshing={isRefreshing}
@@ -289,6 +358,9 @@ export default function App() {
           <KanbanBoard
             orders={orders}
             currentUser={currentUser}
+            tailors={tailors}
+            tailorFilter={tailorFilter}
+            onTailorFilterChange={setTailorFilter}
             onViewDetails={(ord) => setSelectedDetailOrder(ord)}
             onEditOrder={(ord) => {
               setEditingOrder(ord);
@@ -321,6 +393,9 @@ export default function App() {
           <WorkshopChat
             messages={messages}
             currentUser={currentUser}
+            tailors={tailors}
+            selectedTailorChat={selectedTailorChat}
+            onSelectTailorChat={setSelectedTailorChat}
             activeOrders={orders}
             onSendMessage={handleSendMessage}
             onSelectOrder={(ord) => setSelectedDetailOrder(ord)}
@@ -328,15 +403,24 @@ export default function App() {
         )}
       </main>
 
-      {/* Modal: User/Persona Switcher */}
-      <UserSelectorModal
-        isOpen={isUserModalOpen}
+      {/* Modal: Secure Multi-User Auth & Account Switcher */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
         currentUser={currentUser}
-        onSelectUser={handleSelectUser}
-        onClose={() => setIsUserModalOpen(false)}
+        onClose={() => setIsAuthModalOpen(false)}
+        onAuthSuccess={handleAuthSuccess}
+        onRefreshUsers={() => loadData(true)}
       />
 
-      {/* Modal: Order Creation / Editing (Maguvas) */}
+      {/* Modal: Tailors & Craftsmen Directory (Mother inspects specialities & workloads) */}
+      <TailorsDirectoryModal
+        isOpen={isTailorsDirectoryOpen}
+        tailors={tailors}
+        onClose={() => setIsTailorsDirectoryOpen(false)}
+        onAssignWorkToTailor={handleAssignWorkFromDirectory}
+      />
+
+      {/* Modal: Work Order Creation / Assignment (Mother / Owner Only) */}
       <OrderFormModal
         isOpen={isOrderFormOpen}
         onClose={() => {
@@ -345,9 +429,11 @@ export default function App() {
         }}
         onSubmit={handleSaveOrder}
         initialData={editingOrder}
+        tailors={tailors}
+        defaultAssignedTo={assignDefaultTailor}
       />
 
-      {/* Modal: Order Details & Card Chat */}
+      {/* Modal: Order Details & Direct Comments */}
       <OrderDetailModal
         isOpen={!!selectedDetailOrder}
         order={selectedDetailOrder}
